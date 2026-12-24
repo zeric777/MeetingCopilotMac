@@ -1,0 +1,43 @@
+# build output
+build/
+!app/build/
+app/build/*
+!app/build/icon.png
+!app/build/icon.ico
+node_modules/
+out/
+release/
+*.app
+*.app/
+*.log
+*.tsbuildinfo
+__pycache__/
+*.pyc
+.DS_Store
+app/native/AppleSpeechHelper
+app/native/ScreenshotBridge
+app/native/InputSourceBridge
+app/native/helper-info.plist
+
+# upstream checkout used for local comparison
+reference/
+
+# personal material and working notes: never publish
+/project/
+/archive/
+/Memory.md
+/process.md
+/AGENTS.md
+app/process.md
+*.pdf
+!app/test/fixtures/sample.pdf
+
+# secrets and local data
+.env
+.env.*
+*.pem
+*.p12
+*.key
+auth.json
+settings.json
+sessions.json
