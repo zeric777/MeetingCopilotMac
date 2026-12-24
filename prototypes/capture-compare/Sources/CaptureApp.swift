@@ -330,11 +330,14 @@ private let testMode = isTest && (args.contains("--smoke") || args.contains("--u
     }
     /// Metadata lookup only. No launch, activation or screenshot of the receiver.
     func runningReceiver()->NSRunningApplication? {
-        let path=(testMode ? ProcessInfo.processInfo.environment["MC_CAPTURE_APP"] : nil) ?? (Bundle.main.object(forInfoDictionaryKey:"MeetingAppPath") as? String ?? "")
-        guard path.hasSuffix(".app"),(!testMode || path.hasSuffix(".Tests.app")) else{return nil}
-        let target=URL(fileURLWithPath:path).resolvingSymlinksInPath().standardizedFileURL
-        let matches=NSWorkspace.shared.runningApplications.filter { app in
-            !app.isTerminated && app.bundleURL?.resolvingSymlinksInPath().standardizedFileURL==target
+        let matches:[NSRunningApplication]
+        if testMode {
+            guard let path=ProcessInfo.processInfo.environment["MC_CAPTURE_APP"],path.hasSuffix(".Tests.app") else{return nil}
+            let target=URL(fileURLWithPath:path).resolvingSymlinksInPath().standardizedFileURL
+            matches=NSWorkspace.shared.runningApplications.filter{!$0.isTerminated && $0.bundleURL?.resolvingSymlinksInPath().standardizedFileURL==target}
+        } else {
+            // By identifier, so both apps work from any folder.
+            matches=NSRunningApplication.runningApplications(withBundleIdentifier:"dev.meetingcopilot.mac.port").filter{!$0.isTerminated}
         }
         return matches.count==1 ? matches[0] : nil
     }

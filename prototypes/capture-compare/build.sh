@@ -28,7 +28,7 @@ for suffix,identifier in [('', 'dev.meetingcopilot.capturecompare'),('.Tests','d
  app=build/f'CaptureCompare{suffix}.app';contents=app/'Contents';(contents/'MacOS').mkdir(parents=True,exist_ok=True);(contents/'Resources').mkdir(exist_ok=True)
  shutil.copy2(build/'CaptureCompare',contents/'MacOS/CaptureCompare')
  shutil.copy2(build/'ScreenshotBridge',contents/'Resources/ScreenshotBridge')
- info={'CFBundleIdentifier':identifier,'CFBundleName':'截图双答工具'+suffix,'CFBundleDisplayName':'截图双答工具'+suffix,'CFBundleExecutable':'CaptureCompare','CFBundlePackageType':'APPL','CFBundleVersion':'1','CFBundleShortVersionString':'0.1','LSMinimumSystemVersion':'14.0','LSUIElement':True,'NSHighResolutionCapable':True,'NSScreenCaptureUsageDescription':'仅在你按下自己设置的截屏快捷键时截取所选窗口或屏幕，复制后交给你已配置的DeepSeek和Codex。','MeetingAppPath':str(root/'MeetingCopilot.app')}
+ info={'CFBundleIdentifier':identifier,'CFBundleName':'截图双答工具'+suffix,'CFBundleDisplayName':'截图双答工具'+suffix,'CFBundleExecutable':'CaptureCompare','CFBundlePackageType':'APPL','CFBundleVersion':'1','CFBundleShortVersionString':'0.1','LSMinimumSystemVersion':'14.0','LSUIElement':True,'NSHighResolutionCapable':True,'NSScreenCaptureUsageDescription':'仅在你按下自己设置的截屏快捷键时截取所选窗口或屏幕，复制后交给你已配置的DeepSeek和Codex。'}
  (contents/'Info.plist').write_bytes(plistlib.dumps(info))
 PY
 for TASK_APP in "$TASK_BUILD/CaptureCompare.app" "$TASK_BUILD/CaptureCompare.Tests.app"; do

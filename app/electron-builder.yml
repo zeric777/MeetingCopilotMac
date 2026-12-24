@@ -116,6 +116,7 @@ portable:
 
 mac:
   category: public.app-category.productivity
+  minimumSystemVersion: '14.0'
   target:
     - target: dir
       arch: [arm64]

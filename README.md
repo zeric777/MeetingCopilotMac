@@ -35,15 +35,32 @@ A macOS port of MeetingCopilot: live transcription plus answer suggestions, usin
 - **一键截屏提问**：第一次打开截图工具时绑定你自己的快捷键，按一下就截图、复制，并自动交给两家模型。
 - **离线拼音输入**、答案中英互译、全局快捷键呼出。
 
-## 环境要求
+## 下载安装
 
-- Apple Silicon，macOS 14 或以上
-- Node.js 22 或以上，Xcode Command Line Tools
-- DeepSeek API Key；想用 Codex 的话，还需要安装并登录官方 Codex
+**[下载安装包（DMG）](https://github.com/zeric777/MeetingCopilotMac/releases/latest)**，在页面下方的 Assets 里选 `.dmg` 文件。
 
-## 下载和安装
+需要 Apple 芯片（M 系列）的 Mac、macOS 14 或以上，以及自己的 DeepSeek API Key。想用右边的 Codex 栏，还要另外安装并登录官方 Codex。
 
-目前没有打包好的安装包，需要在自己的 Mac 上构建一次。打开“终端”，依次运行：
+1. 打开下载的 DMG，把 `MeetingCopilot` 和 `截图双答工具` 都拖到“应用程序”文件夹。
+2. 从“应用程序”里打开。安装包没有经过 Apple 公证，第一次会提示无法验证：点“完成”，再到“系统设置 → 隐私与安全性”往下滑，点“仍要打开”。两个 App 各做一次。
+3. 在 MeetingCopilot 里按向导填入 Key。
+4. 在截图双答工具里设置一键截屏快捷键。
+
+请只从本仓库下载。每个版本都附有 SHA-256 校验值，可以用来核对文件。
+
+## 一键截屏
+
+- **绑定按键**：第一次打开截图工具，点“设置快捷键”，再按一组你喜欢的键，例如 Control＋2。以后可以点“更改快捷键”重新绑定。
+- **按键限制**：需要带 Control、Option，或单独使用 F1–F20。系统或其他软件已经占用的组合会提示你换一组。
+- **授权**：点“允许屏幕录制”，在系统设置里打开开关，再重新打开截图工具。
+- **使用**：先切到要截的窗口，再按快捷键。MeetingCopilot 开着时，截图会自动发给两家模型；没开时只复制到剪贴板。
+- 关闭面板后仍在后台运行；完全退出截图工具后，快捷键失效。
+
+更新版本后，macOS 可能要求重新授权。
+
+## 从源码构建
+
+需要 Node.js 22 或以上，以及 Xcode Command Line Tools。
 
 ```sh
 git clone https://github.com/zeric777/MeetingCopilotMac.git
@@ -55,20 +72,9 @@ bash prototypes/capture-compare/build.sh
 open .
 ```
 
-1. 打开 `MeetingCopilot.app`，按向导填入 Key。
-2. 打开 `CaptureCompare.app`（截图工具），设置一键截屏快捷键。
+构建后，文件夹里会有 `MeetingCopilot.app` 和 `CaptureCompare.app`（截图双答工具）。
 
-这两个 App 要留在这个文件夹里，移走后截图就不能自动交给 MeetingCopilot。
-
-## 一键截屏
-
-- **绑定按键**：第一次打开截图工具，点“设置快捷键”，再按一组你喜欢的键，例如 Control＋2。以后可以点“更改快捷键”重新绑定。
-- **按键限制**：需要带 Control、Option，或单独使用 F1–F20。系统或其他软件已经占用的组合会提示你换一组。
-- **授权**：点“允许屏幕录制”，在系统设置里打开开关，再重新打开截图工具。
-- **使用**：先切到要截的窗口，再按快捷键。MeetingCopilot 开着时，截图会自动发给两家模型；没开时只复制到剪贴板。
-- 关闭面板后仍在后台运行；完全退出截图工具后，快捷键失效。
-
-更新代码并重新构建后，macOS 可能要求重新授权。
+制作安装包：`bash scripts/package-release.sh <版本号>`。
 
 ## 测试
 
