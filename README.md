@@ -6,6 +6,24 @@ A macOS port of MeetingCopilot: live transcription plus answer suggestions, usin
 
 基于上游提交 `337973a`，沿用原版的界面和功能，另外加了下面这些内容。
 
+## 界面预览
+
+> 截图是 App 的真实界面；其中的对话、回答、公司和项目都是虚构示例，不是模型的真实输出。
+
+**主界面**：左边实时转写，中间 DeepSeek，右边 Codex。
+
+![主界面，浅色主题：左边转写，中间 DeepSeek 回答，右边 Codex 回答](docs/images/main-light.png)
+
+![主界面，深色主题](docs/images/main-dark.png)
+
+**项目资料**：填写目标公司、岗位和招聘信息，导入自己的项目资料。
+
+![项目资料面板](docs/images/projects.png)
+
+**一键截屏**：第一次打开截图工具时，绑定你自己的快捷键。
+
+![设置一键截屏快捷键](docs/images/shortcut.png)
+
 ## 新增功能
 
 - **本机语音识别**：用 Apple 系统识别，音频不上传。通过 ScreenCaptureKit 读取电脑声音，不需要 BlackHole。
