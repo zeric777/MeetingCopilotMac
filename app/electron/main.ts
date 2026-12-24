@@ -575,7 +575,10 @@ function bootstrap(): void {
             const key=async(key:string)=>{await win!.webContents.executeJavaScript(`document.querySelector('.answer-input input').dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(key)},bubbles:true}))`);await wait(20);};
             const type=async(text:string)=>{for(const ch of text)await key(ch);};
             const focus=async()=>{await win!.webContents.executeJavaScript(`document.querySelector('.answer-input input').focus()`);for(let n=0;n<40;n++){if(await win!.webContents.executeJavaScript(`!document.querySelector('.answer-input input').readOnly`))return;await wait(50);}throw new Error('pinyin focus timeout');};
-            const initialProtection=win!.isContentProtected();const windows=BrowserWindow.getAllWindows().length;
+            const windows=BrowserWindow.getAllWindows().length;
+            // macOS 27.2 keeps reporting protection as on after it is really turned off, so compare the app's last request with the user's setting.
+            let requestedProtection:boolean|undefined;const applyProtection=win!.setContentProtection.bind(win!);
+            win!.setContentProtection=enable=>{requestedProtection=enable;applyProtection(enable);};
             await focus();await type('wode');await save('pinyin');
             const candidates=await win!.webContents.executeJavaScript(`document.querySelector('.offline-candidates').textContent.includes('我的')&&document.querySelector('.offline-candidates').ownerDocument===document`);
             if(process.env.MC_SHARE_PROBE&&isolatedTestBundle){
@@ -593,7 +596,7 @@ function bootstrap(): void {
             await type('wo');await key('Backspace');const backspace=await win!.webContents.executeJavaScript(`document.querySelector('.answer-input input').value==='w'`);await key('Escape');
             await type('wode');await key('2');const numeric=await win!.webContents.executeJavaScript(`document.querySelector('.answer-input input').value!== 'wode'`);
             await win!.webContents.executeJavaScript(`document.querySelector('.answer-input input').value='';document.querySelector('.answer-input input').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.answer-input input').blur()`);await wait(80);
-            const released=!pinyinToken&&win!.isContentProtected()===initialProtection;
+            const released=!pinyinToken&&requestedProtection===settings.data.ui.stealth;
             await focus();await type('wodexiangmu');await key(' ');await key(' ');const phrase=await win!.webContents.executeJavaScript(`document.querySelector('.answer-input input').value==='我的项目'`);
             win!.setSize(736,560);await wait(80);await type('ceshi');await save('pinyin-narrow');
             const narrow=await win!.webContents.executeJavaScript(`(()=>{const r=document.querySelector('.offline-candidates').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight})()`);win!.setSize(1180,560);await wait(80);
