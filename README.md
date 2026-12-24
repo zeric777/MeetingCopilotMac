@@ -14,7 +14,7 @@ A macOS port of MeetingCopilot: live transcription plus answer suggestions, usin
 - **追问接上文**：能识别"其中""刚才说的"这类指代，接着上一个项目回答。
 - **目标公司与岗位**：填公司名和职位，联网整理公开资料，也可以粘贴招聘信息。
 - **构造示例标注**：资料里没有合适经历时，模型构造的例子会标明"构造示例 · 非资料事实"。
-- **截图提问**：截图复制到剪贴板后，自动交给两家模型。
+- **一键截屏提问**：第一次打开截图工具时绑定你自己的快捷键，按一下就截图、复制，并自动交给两家模型。
 - **离线拼音输入**、答案中英互译、全局快捷键呼出。
 
 ## 环境要求
@@ -23,18 +23,36 @@ A macOS port of MeetingCopilot: live transcription plus answer suggestions, usin
 - Node.js 22 或以上，Xcode Command Line Tools
 - DeepSeek API Key；想用 Codex 的话，还需要安装并登录官方 Codex
 
-## 构建
+## 下载和安装
+
+目前没有打包好的安装包，需要在自己的 Mac 上构建一次。打开“终端”，依次运行：
 
 ```sh
-cd app
+git clone https://github.com/zeric777/MeetingCopilotMac.git
+cd MeetingCopilotMac/app
 npm ci
 cd ..
 bash scripts/build.sh
+bash prototypes/capture-compare/build.sh
+open .
 ```
 
-构建完成后，在项目根目录打开 `MeetingCopilot.app`，按向导填入 Key 即可。
+1. 打开 `MeetingCopilot.app`，按向导填入 Key。
+2. 打开 `CaptureCompare.app`（截图工具），设置一键截屏快捷键。
 
-测试：
+这两个 App 要留在这个文件夹里，移走后截图就不能自动交给 MeetingCopilot。
+
+## 一键截屏
+
+- **绑定按键**：第一次打开截图工具，点“设置快捷键”，再按一组你喜欢的键，例如 Control＋2。以后可以点“更改快捷键”重新绑定。
+- **按键限制**：需要带 Control、Option，或单独使用 F1–F20。系统或其他软件已经占用的组合会提示你换一组。
+- **授权**：点“允许屏幕录制”，在系统设置里打开开关，再重新打开截图工具。
+- **使用**：先切到要截的窗口，再按快捷键。MeetingCopilot 开着时，截图会自动发给两家模型；没开时只复制到剪贴板。
+- 关闭面板后仍在后台运行；完全退出截图工具后，快捷键失效。
+
+更新代码并重新构建后，macOS 可能要求重新授权。
+
+## 测试
 
 ```sh
 cd app
@@ -43,8 +61,6 @@ npm test
 ```
 
 `bash scripts/verify.sh` 会跑完整流程，包括打包、签名和界面测试，只能在 Mac 上运行。
-
-`prototypes/capture-compare` 是独立的截图小工具（Control＋2 截图并复制），用 `bash prototypes/capture-compare/build.sh` 构建。
 
 ## 隐私
 

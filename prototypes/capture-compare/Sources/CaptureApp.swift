@@ -7,7 +7,7 @@ import Darwin
 
 private let isTest = Bundle.main.bundleIdentifier?.hasSuffix(".Tests") == true
 private let args = Set(CommandLine.arguments)
-private let testMode = isTest && (args.contains("--smoke") || args.contains("--ui-test-focus"))
+private let testMode = isTest && (args.contains("--smoke") || args.contains("--ui-test-focus") || args.contains("--shortcut-test"))
 
 @MainActor final class CaptureDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var panel: NSWindow!
@@ -22,6 +22,19 @@ private let testMode = isTest && (args.contains("--smoke") || args.contains("--u
     var handler: EventHandlerRef?
     var localKeyMonitor: Any?
     var hotkeyError: OSStatus = noErr
+    var shortcut: Shortcut?
+    var recording = false
+    var shortcutNote = ""
+    let heading = NSTextField(wrappingLabelWithString: "")
+    let shortcutStatus = NSTextField(wrappingLabelWithString: "")
+    lazy var recordButton = button("设置快捷键",#selector(toggleRecording))
+    var captureItem: NSMenuItem?
+    // Test runs never read or change the real preference.
+    var testPreference: Data?
+    var savedShortcut: Data? {
+        get { testMode ? testPreference : UserDefaults.standard.data(forKey:"captureShortcut") }
+        set { if testMode { testPreference=newValue } else { UserDefaults.standard.set(newValue,forKey:"captureShortcut") } }
+    }
     var shortcutTriggers=0
     var observer: NSObjectProtocol?
     var timer: Timer?
@@ -53,25 +66,28 @@ private let testMode = isTest && (args.contains("--smoke") || args.contains("--u
             guard let app=n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,app.processIdentifier != getpid(),app.bundleIdentifier != "dev.meetingcopilot.mac.port" else{return}
             Task { @MainActor in self?.lastExternal=app.processIdentifier }
         }
-        buildPanel();buildMenu();registerHotKey();checkPermissions()
+        buildPanel();buildMenu();installShortcutHandler();loadShortcut();checkPermissions()
         timer=Timer.scheduledTimer(withTimeInterval:1,repeats:true){[weak self] _ in Task{@MainActor in self?.heartbeat()}}
         heartbeat()
-        if testMode { showFixture() }
-        if args.contains("--smoke") {
+        if testMode && !args.contains("--shortcut-test") { showFixture() }
+        if args.contains("--shortcut-test") {
+            Task { @MainActor in await shortcutTest();NSApp.terminate(nil) }
+        } else if args.contains("--smoke") {
             Task { @MainActor in await smoke();NSApp.terminate(nil) }
         } else { showPanel() }
     }
     func text(_ value:String)->NSTextField { NSTextField(wrappingLabelWithString:value) }
     func button(_ title:String,_ action:Selector)->NSButton { NSButton(title:title,target:self,action:action) }
     func buildPanel() {
-        panel=NSWindow(contentRect:NSRect(x:0,y:0,width:720,height:600),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
-        panel.title="截图双答 · Control＋2";panel.delegate=self;panel.center();panel.sharingType = .none
+        panel=NSWindow(contentRect:NSRect(x:0,y:0,width:720,height:660),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
+        panel.title="截图双答";panel.delegate=self;panel.center();panel.sharingType = .none
         let column=NSStackView();column.orientation = .vertical;column.alignment = .leading;column.spacing=12
         column.translatesAutoresizingMaskIntoConstraints=false
         panel.contentView!.addSubview(column)
         NSLayoutConstraint.activate([column.leadingAnchor.constraint(equalTo:panel.contentView!.leadingAnchor,constant:20),column.trailingAnchor.constraint(equalTo:panel.contentView!.trailingAnchor,constant:-20),column.topAnchor.constraint(equalTo:panel.contentView!.topAnchor,constant:20),column.bottomAnchor.constraint(equalTo:panel.contentView!.bottomAnchor,constant:-20)])
-        let heading=text("Control＋2：截图 → 复制（助手打开时自动回答）")
         heading.font = .boldSystemFont(ofSize:20);column.addArrangedSubview(heading)
+        shortcutStatus.setAccessibilityLabel("截屏快捷键设置")
+        let shortcutRow=NSStackView(views:[recordButton,shortcutStatus]);shortcutRow.spacing=8;column.addArrangedSubview(shortcutRow)
         column.addArrangedSubview(text("独立截图工具，不会启动 MeetingCopilot。助手未运行时只复制；已运行时自动问两家。关闭面板仍在后台，完全退出工具后快捷键失效。"))
         range.addItems(withTitles:["当前前台窗口（默认）","鼠标所在的整个屏幕"])
         range.setAccessibilityLabel("截图范围")
@@ -94,12 +110,13 @@ private let testMode = isTest && (args.contains("--smoke") || args.contains("--u
         statusItem=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
         statusItem.button?.image=NSImage(systemSymbolName:"camera.viewfinder",accessibilityDescription:"截图双答")
         let menu=NSMenu()
-        for (title,action) in [("打开截图工具",#selector(showPanel)),("截图并复制（Control＋2）",#selector(captureClicked)),("重新检查权限",#selector(recheck)),("退出截图工具",#selector(quit))] {
+        for (title,action) in [("打开截图工具",#selector(showPanel)),("截图并复制",#selector(captureClicked)),("重新检查权限",#selector(recheck)),("退出截图工具",#selector(quit))] {
             let item=NSMenuItem(title:title,action:action,keyEquivalent:"");item.target=self;menu.addItem(item)
+            if action==#selector(captureClicked) { captureItem=item }
         }
         statusItem.menu=menu
     }
-    func registerHotKey() {
+    func installShortcutHandler() {
         var spec=EventTypeSpec(eventClass:OSType(kEventClassKeyboard),eventKind:UInt32(kEventHotKeyPressed))
         let callback:EventHandlerUPP = {_,_,data in
             guard let data=data else{return OSStatus(eventNotHandledErr)}
@@ -108,23 +125,83 @@ private let testMode = isTest && (args.contains("--smoke") || args.contains("--u
         }
         let result=InstallEventHandler(GetApplicationEventTarget(),callback,1,&spec,Unmanaged.passUnretained(self).toOpaque(),&handler)
         guard result==noErr else{nativeMessage="无法安装快捷键处理器（\(result)）";return}
-        let key=EventHotKeyID(signature:0x4D435343,id:2)
-        let code=RegisterEventHotKey(UInt32(kVK_ANSI_2),UInt32(controlKey),key,GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&hotKey)
-        hotkeyError=code
-        if code != noErr { nativeMessage="Control＋2 被其他程序占用（\(code)）；请先解除冲突。" }
         // App-targeted keyboard events do not always pass through the global Carbon dispatcher.
         localKeyMonitor=NSEvent.addLocalMonitorForEvents(matching:.keyDown){[weak self] event in
-            if event.keyCode==UInt16(kVK_ANSI_2) && event.modifierFlags.intersection([.control,.shift,.command,.option]) == .control {
-                self?.triggerShortcut();return nil
+            guard let self=self else{return event}
+            if self.recording { self.record(event);return nil }
+            if self.hotKey != nil,!event.isARepeat,self.shortcut?.matches(keyCode:event.keyCode,modifiers:self.carbonModifiers(event))==true {
+                self.triggerShortcut();return nil
             }
             return event
         }
     }
-    func triggerShortcut(){shortcutTriggers+=1;beginCapture()}
+    func carbonModifiers(_ event:NSEvent)->UInt32 {
+        [(NSEvent.ModifierFlags.command,Shortcut.command),(.shift,Shortcut.shift),(.option,Shortcut.option),(.control,Shortcut.control)]
+            .reduce(0){event.modifierFlags.contains($1.0) ? $0 | $1.1 : $0}
+    }
+    /// Enabled macOS shortcuts, so a taken combination is refused instead of silently never firing.
+    func systemShortcuts()->[(UInt16,UInt32)] {
+        var found:Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&found)==noErr,let rows=found?.takeRetainedValue() as? [[String:Any]] else{return []}
+        return rows.compactMap{row in
+            guard row[kHISymbolicHotKeyEnabled as String] as? Bool==true,let code=row[kHISymbolicHotKeyCode as String] as? Int,
+                  let mods=row[kHISymbolicHotKeyModifiers as String] as? Int,(0..<0xFFFF).contains(code) else{return nil}
+            return (UInt16(code),UInt32(truncatingIfNeeded:mods) & (Shortcut.command|Shortcut.shift|Shortcut.option|Shortcut.control))
+        }
+    }
+    func registerHotKey(_ value:Shortcut)->Bool {
+        unregisterHotKey()
+        let key=EventHotKeyID(signature:0x4D435343,id:2)
+        hotkeyError=RegisterEventHotKey(UInt32(value.keyCode),value.modifiers,key,GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&hotKey)
+        if hotkeyError != noErr { hotKey=nil }
+        return hotkeyError==noErr
+    }
+    func unregisterHotKey(){if let k=hotKey{UnregisterEventHotKey(k)};hotKey=nil}
+    func loadShortcut() {
+        // The capture smoke needs one registered key; it never touches the saved preference.
+        if testMode && !args.contains("--shortcut-test") { shortcut=Shortcut(keyCode:80,modifiers:Shortcut.control|Shortcut.option|Shortcut.shift,typed:nil) }
+        else if let data=savedShortcut { shortcut=try? JSONDecoder().decode(Shortcut.self,from:data) }
+        if let value=shortcut,!registerHotKey(value) { shortcutNote="\(value.label) 被其他程序占用，请换一组。" }
+        refreshShortcut()
+    }
+    @objc func toggleRecording(){if recording{cancelRecording()}else{startRecording()}}
+    func startRecording() {
+        // Release the current key first so that pressing it again can be recorded.
+        unregisterHotKey();recording=true;shortcutNote="";refreshShortcut();refreshStatus()
+    }
+    func cancelRecording(_ note:String="") {
+        guard recording else{return}
+        recording=false;shortcutNote=note
+        if let value=shortcut,!registerHotKey(value) { shortcutNote="\(value.label) 被其他程序占用，请换一组。" }
+        refreshShortcut();refreshStatus()
+    }
+    func record(_ event:NSEvent) {
+        guard !event.isARepeat else{return}
+        let modifiers=carbonModifiers(event)
+        if event.keyCode==UInt16(kVK_Escape) && modifiers==0 { cancelRecording("已取消，没有改动。");return }
+        let value=Shortcut(keyCode:event.keyCode,modifiers:modifiers,typed:event.characters(byApplyingModifiers:[]))
+        if let reason=value.rejection(systemShortcuts:systemShortcuts()) { shortcutNote=reason;refreshShortcut();return }
+        guard registerHotKey(value) else { shortcutNote="\(value.label) 已被其他程序占用，请换一组。";refreshShortcut();return }
+        guard let data=try? JSONEncoder().encode(value) else{return}
+        savedShortcut=data
+        shortcut=value;recording=false;shortcutNote="已保存，现在就能用。";refreshShortcut();refreshStatus()
+    }
+    func refreshShortcut() {
+        let name=shortcut?.label
+        heading.stringValue=name.map{"\($0)：截图 → 复制（助手打开时自动回答）"} ?? "第一次使用：先设置你自己的一键截屏快捷键"
+        recordButton.title=recording ? "取消" : name==nil ? "设置快捷键" : "更改快捷键"
+        let prompt=recording ? "请按下你想用的组合键，例如 Control＋2。按 Esc 取消；按了没反应说明已被占用，请换一组。"
+            : name==nil ? "点左边的按钮，再按一组你喜欢的键。" : "当前：\(name!)"
+        shortcutStatus.stringValue=[prompt,shortcutNote].filter{!$0.isEmpty}.joined(separator:"\n")
+        shortcutStatus.textColor=recording ? .controlAccentColor : .labelColor
+        captureItem?.title=name.map{"截图并复制（\($0)）"} ?? "截图并复制"
+    }
+    func windowDidResignKey(_ notification:Notification){if (notification.object as? NSWindow)===panel{cancelRecording("窗口切走了，已取消设置。")}}
+    func triggerShortcut(){guard !recording else{return};shortcutTriggers+=1;if !(testMode && args.contains("--shortcut-test")){beginCapture()}}
     @objc func showPanel(){NSApp.activate(ignoringOtherApps:true);panel.makeKeyAndOrderFront(nil)}
     @objc func hidePanel(){panel.orderOut(nil)}
     @objc func quit(){NSApp.terminate(nil)}
-    @objc func rangeChanged(){captureStatus.stringValue=range.indexOfSelectedItem==1 ? "整屏模式会包含鼠标所在显示器的其他可见内容。按 Control＋2 才会截图。" : "窗口模式只截当前前台窗口。请先切到目标 App，再按 Control＋2。"}
+    @objc func rangeChanged(){captureStatus.stringValue=range.indexOfSelectedItem==1 ? "整屏模式会包含鼠标所在显示器的其他可见内容。按截屏快捷键才会截图。" : "窗口模式只截当前前台窗口。请先切到目标 App，再按截屏快捷键。"}
     @objc func captureClicked(){beginCapture()}
     @objc func recheck(){checkPermissions();heartbeat()}
     @objc func requestScreen(){
@@ -143,7 +220,7 @@ private let testMode = isTest && (args.contains("--smoke") || args.contains("--u
         refreshStatus()
     }
     func refreshStatus(){
-        let key=hotKey != nil ? "Control＋2 已注册" : "Control＋2 未注册（错误 \(hotkeyError)，可能与系统切换桌面快捷键冲突）"
+        let key=recording ? "快捷键：正在设置" : shortcut==nil ? "快捷键：未设置" : hotKey != nil ? "快捷键：\(shortcut!.label) 已生效" : "快捷键：\(shortcut!.label) 未生效（错误 \(hotkeyError)），请更改"
         status.stringValue="\(key) · 屏幕录制：\(CGPreflightScreenCaptureAccess() ? "已允许" : "待允许")\n苹果截图：\(nativeEnabled ? (nativeReady ? "已就绪" : nativeMessage) : "已在 MeetingCopilot 设置关闭")"
         audit()
     }
@@ -385,10 +462,48 @@ private let testMode = isTest && (args.contains("--smoke") || args.contains("--u
         }
         if let data=try? JSONSerialization.data(withJSONObject:checks,options:[.sortedKeys]){try? privateWrite(data,to:root.appendingPathComponent("smoke.json"));print(String(data:data,encoding:.utf8)!)}
     }
+    /// Drives the real recording path with synthetic key events. No capture, permission or saved preference is used.
+    func shortcutTest() async {
+        var checks:[String:Any]=["synthetic":true]
+        // Posted events pass through the same key monitor as the user's keys.
+        func press(_ code:Int,_ flags:NSEvent.ModifierFlags,_ typed:String) async {
+            NSApp.postEvent(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,timestamp:0,windowNumber:panel.windowNumber,context:nil,characters:typed,charactersIgnoringModifiers:typed,isARepeat:false,keyCode:UInt16(code))!,atStart:false)
+            try? await Task.sleep(nanoseconds:120_000_000)
+        }
+        func save(_ name:String) {
+            guard let view=panel.contentView else{return};view.layoutSubtreeIfNeeded()
+            guard let bitmap=view.bitmapImageRepForCachingDisplay(in:view.bounds) else{return}
+            view.cacheDisplay(in:view.bounds,to:bitmap)
+            if let png=bitmap.representation(using:.png,properties:[:]){try? privateWrite(png,to:root.appendingPathComponent(name+".png"))}
+        }
+        checks["firstRunUnbound"]=shortcut==nil && hotKey==nil && heading.stringValue.contains("第一次使用");save("first-run")
+        startRecording();save("recording")
+        await press(kVK_ANSI_K,[],"k");checks["plainKeyRefused"]=recording && shortcut==nil && hotKey==nil
+        await press(kVK_ANSI_C,.command,"c");checks["commandCRefused"]=recording && shortcut==nil && hotKey==nil
+        await press(kVK_Escape,[],"\u{1b}");checks["escapeCancels"]=(!recording) && shortcut==nil && hotKey==nil
+        startRecording();await press(kVK_ANSI_K,[.control,.option,.shift],"k")
+        let first=shortcut;checks["bound"]=(!recording) && hotKey != nil && first?.label=="Control＋Option＋Shift＋K";save("bound")
+        checks["menuUpdated"]=captureItem?.title.contains("Control＋Option＋Shift＋K")==true
+        // Same steps as the next launch.
+        unregisterHotKey();shortcut=nil;loadShortcut();checks["keptAfterRestart"]=shortcut==first && hotKey != nil
+        // Another program already owns the new key: keep the old one working.
+        var other:EventHotKeyRef?
+        let taken=RegisterEventHotKey(UInt32(kVK_ANSI_J),UInt32(controlKey|optionKey|shiftKey),EventHotKeyID(signature:0x54455354,id:9),GetApplicationEventTarget(),OptionBits(kEventHotKeyExclusive),&other)
+        startRecording();await press(kVK_ANSI_J,[.control,.option,.shift],"j")
+        checks["takenRefused"]=taken==noErr && recording && hotKey==nil && shortcutNote.contains("占用")
+        cancelRecording();checks["oldKeyRestored"]=shortcut==first && hotKey != nil
+        if let k=other{UnregisterEventHotKey(k)}
+        startRecording();await press(kVK_ANSI_J,[.control,.option,.shift],"j");checks["rebound"]=shortcut?.label=="Control＋Option＋Shift＋J" && hotKey != nil
+        await press(kVK_ANSI_K,[.control,.option,.shift],"k");checks["oldKeyIgnored"]=shortcutTriggers==0
+        await press(kVK_ANSI_J,[.control,.option,.shift],"j");checks["newKeyTriggers"]=shortcutTriggers==1
+        checks["systemShortcutsRead"]=(!systemShortcuts().isEmpty)
+        checks["noCapture"]=copied==0 && !busy
+        if let data=try? JSONSerialization.data(withJSONObject:checks,options:[.sortedKeys]){try? privateWrite(data,to:root.appendingPathComponent("shortcut.json"))}
+    }
     func windowShouldClose(_ sender:NSWindow)->Bool{sender.orderOut(nil);return false}
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows flag:Bool)->Bool{showPanel();return true}
     func applicationWillTerminate(_ notification:Notification){
-        stopNative();timer?.invalidate();if let monitor=localKeyMonitor{NSEvent.removeMonitor(monitor)};if let k=hotKey{UnregisterEventHotKey(k)};if let h=handler{RemoveEventHandler(h)}
+        stopNative();timer?.invalidate();if let monitor=localKeyMonitor{NSEvent.removeMonitor(monitor)};unregisterHotKey();if let h=handler{RemoveEventHandler(h)}
         if let o=observer{NSWorkspace.shared.notificationCenter.removeObserver(o)}
         if !testMode{try? FileManager.default.removeItem(at:root.appendingPathComponent("status.json"))}
     }

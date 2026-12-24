@@ -39,6 +39,20 @@ import CoreGraphics
         check(CaptureRules.summary(ctx.makeImage()!).emptyLooking,"transparent sample")
         ctx.setFillColor(CGColor(gray:1,alpha:1));ctx.fill(CGRect(x:0,y:0,width:32,height:32))
         check(!CaptureRules.summary(ctx.makeImage()!).emptyLooking,"visible control sample")
+        let ctl = Shortcut.control, opt = Shortcut.option, cmd = Shortcut.command, shf = Shortcut.shift
+        let two = Shortcut(keyCode: 19, modifiers: ctl, typed: "2")
+        check(two.label == "Control＋2" && two.rejection(systemShortcuts: []) == nil,"control shortcut")
+        check(two.rejection(systemShortcuts: [(19,ctl)]) != nil,"system shortcut refused")
+        check(two.rejection(systemShortcuts: [(19,ctl|shf),(18,ctl)]) == nil,"other system shortcuts do not match")
+        check(Shortcut(keyCode: 40, modifiers: 0, typed: "k").rejection(systemShortcuts: []) != nil,"plain key refused")
+        check(Shortcut(keyCode: 40, modifiers: shf, typed: "k").rejection(systemShortcuts: []) != nil,"shift only refused")
+        check(Shortcut(keyCode: 8, modifiers: cmd, typed: "c").rejection(systemShortcuts: []) != nil,"command only refused")
+        check(Shortcut(keyCode: 1, modifiers: cmd|shf, typed: "s").rejection(systemShortcuts: []) != nil,"command shift refused")
+        check(Shortcut(keyCode: 1, modifiers: cmd|opt, typed: "s").label == "Option＋Command＋S","label order")
+        check(Shortcut(keyCode: 97, modifiers: 0, typed: "\u{F709}").label == "F6" && Shortcut(keyCode: 97, modifiers: 0, typed: nil).rejection(systemShortcuts: []) == nil,"function key alone")
+        check(Shortcut(keyCode: 49, modifiers: ctl, typed: " ").label == "Control＋空格" && Shortcut(keyCode: 200, modifiers: ctl, typed: nil).label == "Control＋按键200","unprintable keys")
+        check(two.matches(keyCode: 19, modifiers: ctl) && !two.matches(keyCode: 19, modifiers: ctl|shf),"exact modifiers")
+        check((try? JSONDecoder().decode(Shortcut.self, from: JSONEncoder().encode(two))) == two,"saved shortcut round trip")
         print("PASS capture core: \(count) checks")
     }
 }

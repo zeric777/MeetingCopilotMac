@@ -428,7 +428,7 @@ export function App() {
     const offNative=window.mc.onNativeScreenshot((captureId,source)=>{
       const sid=currentIdRef.current;if(!sid)return;
       const requestId=uid('native-shot');
-      for(const provider of ['deepseek','codex'] as const)appendTurn(sid,{id:requestId+'-'+provider,groupId:requestId,provider,answerLang:answerLangRef.current,kind:'vision',label:source?.startsWith('sck-')?'Control＋2 截图问答':'苹果截图问答',text:'',status:'streaming'});
+      for(const provider of ['deepseek','codex'] as const)appendTurn(sid,{id:requestId+'-'+provider,groupId:requestId,provider,answerLang:answerLangRef.current,kind:'vision',label:source?.startsWith('sck-')?'一键截图问答':'苹果截图问答',text:'',status:'streaming'});
       window.mc.nativeScreenshotAsk({captureId,requestId});
     });
     const offShot = window.mc.onShotHotkey(() => void doRegionShot());

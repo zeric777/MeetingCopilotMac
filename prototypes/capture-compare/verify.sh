@@ -9,6 +9,9 @@ root=Path.cwd();app=root/'build/capture-compare/CaptureCompare.Tests.app/Content
 subprocess.run([str(app)],check=True,timeout=5) # no test flag must exit, no UI/permissions
 out=root/'build/capture-compare/verification';out.mkdir(parents=True,exist_ok=True,mode=0o700);out.chmod(0o700)
 env=dict(os.environ,MC_CAPTURE_ROOT=str(out))
+subprocess.run([str(app),'--shortcut-test'],env=env,check=True,timeout=20)
+shortcut=json.loads((out/'shortcut.json').read_text());assert all(shortcut.values()),shortcut
+print('PASS first-run shortcut: unbound start, refused keys, bind, restart, taken-key fallback, rebind')
 result=subprocess.run([str(app),'--smoke'],env=env,check=True,timeout=30,capture_output=True,text=True)
 (out/'process.log').write_text(result.stdout+result.stderr)
 v=json.loads((out/'smoke.json').read_text())

@@ -169,7 +169,7 @@ function bootstrap(): void {
     if(!win||win.isDestroyed()||!screenshotRendererReady)return;
     try {
       const companionReady=captureInbox.companionNativeReady();
-      if(companionReady!==companionWasReady){companionWasReady=companionReady;win.webContents.send('mac:screenshot-status',companionReady?'已就绪：独立后台工具接收苹果截图；Control＋2 截图双答':screenshotHost?.status??'请检查截图权限');}
+      if(companionReady!==companionWasReady){companionWasReady=companionReady;win.webContents.send('mac:screenshot-status',companionReady?'已就绪：独立后台工具接收苹果截图；一键截图双答':screenshotHost?.status??'请检查截图权限');}
       const ticket=captureInbox.next();if(!ticket)return;
       if(ticket.source==='apple-native'&&!settings.data.ui.nativeScreenshot){captureInbox.receipt(ticket.id,'rejected');return;}
       deliverScreenshot(ticket.image,ticket.source);captureInbox.receipt(ticket.id,'accepted');lastAcceptedCaptureTicket=ticket.id;
@@ -538,7 +538,7 @@ function bootstrap(): void {
             const pair=await win!.webContents.executeJavaScript(`window.mc.loadSessions().then(f=>f.sessions.flatMap(s=>s.turns).filter(t=>t.kind==='vision'))`);
             const root=captureInbox.root;
             const accepted=lastAcceptedCaptureTicket==='11111111-1111-4111-8111-111111111111';
-            inbox={coldStartPair:calls.length===2&&calls.some(c=>c.provider==='deepseek')&&calls.some(c=>c.provider==='codex'),bothDone:pair.length===2&&pair.every((t:any)=>t.status==='done'&&t.text.includes('无真实模型请求')),label:pair.every((t:any)=>t.label==='Control＋2 截图问答'),accepted};
+            inbox={coldStartPair:calls.length===2&&calls.some(c=>c.provider==='deepseek')&&calls.some(c=>c.provider==='codex'),bothDone:pair.length===2&&pair.every((t:any)=>t.status==='done'&&t.text.includes('无真实模型请求')),label:pair.every((t:any)=>t.label==='一键截图问答'),accepted};
             await win!.webContents.executeJavaScript('window.mc.nativeScreenshotReady()');await wait(550);
             inbox.noReplay=smokeCalls.filter(x=>x.mode==='screenshot-inbox').length===2;
             await save('inbox-pair');
@@ -816,7 +816,7 @@ function bootstrap(): void {
       if(granted&&settings.data.ui.nativeScreenshot&&!isolatedSmoke)screenshotHost!.start();
       return granted?'已允许输入监控；截图服务已重新检查。':'尚未允许输入监控。请在系统设置中允许 ScreenshotBridge（MeetingCopilot 截图服务）后重新检查。';
     });
-    ipcMain.handle('mac:screenshot-status',()=>captureInbox.companionNativeReady()?'已就绪：独立后台工具接收苹果截图；Control＋2 截图双答':screenshotHost?.status??'不可用');
+    ipcMain.handle('mac:screenshot-status',()=>captureInbox.companionNativeReady()?'已就绪：独立后台工具接收苹果截图；一键截图双答':screenshotHost?.status??'不可用');
     knowledge = new KnowledgeStore(join(app.getPath('userData'), 'knowledge.md'));
     sessionStore = new SessionStore(join(app.getPath('userData'), 'sessions.json'));
 
